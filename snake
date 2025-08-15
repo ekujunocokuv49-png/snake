@@ -1,0 +1,275 @@
+<!doctype html>
+
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>لعبة الثعبان برأس أسد</title>
+  <style>
+    :root{--bg:#ffc0db;--snake:#2ea44f;--cube:#d81b1b;--panel:rgba(0,0,0,0.12)}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Noto Sans Arabic',Tahoma,Arial}
+    body{display:flex;align-items:center;justify-content:center;background:var(--bg);}
+    .wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+    canvas{background:transparent;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.12)}
+    .hud{display:flex;gap:12px;align-items:center;font-weight:700;color:#222}
+    .card{background:var(--panel);padding:10px 14px;border-radius:10px}
+    .controls{display:flex;gap:8px}
+    .btn{background:#fff;border:1px solid rgba(0,0,0,0.08);padding:6px 10px;border-radius:8px;cursor:pointer}
+    .small{font-size:14px}
+    /* mobile pad */
+    .pad{display:none;gap:6px;flex-direction:column}
+    .pad .row{display:flex;gap:6px}
+    .pad button{width:54px;height:54px;border-radius:10px;font-size:18px}
+    @media (max-width:700px){
+      .pad{display:flex}
+      canvas{width:92vw;height:60vw}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hud">
+      <div class="card">المكعبات المجمعة: <span id="score">0</span></div>
+      <div class="card small">اتجاه: <span id="dir">يمين</span></div>
+      <div class="controls">
+        <button class="btn" id="btnRestart">إعادة تشغيل</button>
+        <button class="btn" id="btnPause">إيقاف/تشغيل</button>
+      </div>
+    </div><canvas id="game" width="640" height="480"></canvas>
+
+<div class="pad" aria-hidden="false">
+  <div class="row" style="justify-content:center"><button data-dir="up">⬆</button></div>
+  <div class="row" style="justify-content:center"><button data-dir="left">⬅</button><button data-dir="down">⬇</button><button data-dir="right">➡</button></div>
+</div>
+
+<div class="small">التحكم: الأسهم أو WASD. اضغط R لإعادة التشغيل. المساحات لتوقيف/تشغيل.</div>
+
+  </div>  <script>
+    // إعداد اللعبة
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    // إعدادات الشبكة والحجم
+    const CELL = 20; // حجم كل خلية
+    const COLS = Math.floor(canvas.width / CELL);
+    const ROWS = Math.floor(canvas.height / CELL);
+
+    // حالة اللعبة
+    let snake = [];
+    let dir = {x:1,y:0};
+    let nextDir = {x:1,y:0};
+    let cube = null;
+    let score = 0;
+    let running = true;
+    let gameInterval = null;
+    let speed = 100; // مللي ثانية لكل تحديث
+
+    const scoreEl = document.getElementById('score');
+    const dirEl = document.getElementById('dir');
+    const btnRestart = document.getElementById('btnRestart');
+    const btnPause = document.getElementById('btnPause');
+
+    function init(){
+      // ابدأ ثعبان بطول 5 في المنتصف
+      snake = [];
+      const startX = Math.floor(COLS/2);
+      const startY = Math.floor(ROWS/2);
+      for(let i=0;i<5;i++) snake.push({x:startX-i,y:startY});
+      dir = {x:1,y:0}; nextDir = {x:1,y:0};
+      score = 0;
+      placeCube();
+      running = true;
+      updateHUD();
+      if(gameInterval) clearInterval(gameInterval);
+      gameInterval = setInterval(tick, speed);
+      draw();
+    }
+
+    function placeCube(){
+      // ضع مكعب في خلية عشوائية لا تقع على الثعبان
+      while(true){
+        const x = Math.floor(Math.random()*COLS);
+        const y = Math.floor(Math.random()*ROWS);
+        if(!snake.some(s=>s.x===x && s.y===y)){
+          cube={x,y};
+          return;
+        }
+      }
+    }
+
+    function tick(){
+      // تحديث اتجاه
+      if(Math.abs(nextDir.x) !== Math.abs(dir.x) || Math.abs(nextDir.y) !== Math.abs(dir.y)) dir = nextDir;
+
+      const head = {...snake[0]};
+      head.x += dir.x; head.y += dir.y;
+
+      // اصطدام بالجدران -> نهاية
+      if(head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS){
+        gameOver(); return;
+      }
+
+      // اصطدام بنفسه
+      if(snake.some((s,idx)=>idx>0 && s.x===head.x && s.y===head.y)){
+        gameOver(); return;
+      }
+
+      snake.unshift(head);
+
+      // أكل المكعب
+      if(cube && head.x === cube.x && head.y === cube.y){
+        score++;
+        placeCube();
+        updateHUD();
+      } else {
+        snake.pop(); // تحرك بدون زيادة الطول
+      }
+
+      draw();
+    }
+
+    function gameOver(){
+      running = false;
+      clearInterval(gameInterval);
+      // عرض رسالة بسيطة
+      setTimeout(()=>{
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(0, canvas.height/2 - 40, canvas.width, 90);
+        ctx.fillStyle = '#fff';
+        ctx.font = '28px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('انتهت اللعبة — اضغط إعادة تشغيل (R)', canvas.width/2, canvas.height/2 + 20);
+        ctx.restore();
+      },50);
+    }
+
+    function updateHUD(){
+      scoreEl.textContent = score;
+      const d = dir.x===1? 'يمين' : dir.x===-1? 'يسار' : dir.y===1? 'أسفل' : 'أعلى';
+      dirEl.textContent = d;
+    }
+
+    function draw(){
+      // خلفية وردية كاملة
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--bg') || '#ffc0db';
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+
+      // رسم المكعب (الطعام) باللون الأحمر
+      if(cube){
+        const px = cube.x*CELL;
+        const py = cube.y*CELL;
+        // ظل
+        ctx.fillStyle = '#a21717';
+        ctx.fillRect(px+2, py+2, CELL-4, CELL-4);
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--cube') || '#d81b1b';
+        ctx.fillRect(px+1, py+1, CELL-6, CELL-6);
+      }
+
+      // رسم جسم الثعبان
+      for(let i=snake.length-1;i>=0;i--){
+        const s = snake[i];
+        const px = s.x*CELL;
+        const py = s.y*CELL;
+        if(i===0){
+          // الرأس ــ رسم وجه الأسد
+          drawLionHead(ctx, px + CELL/2, py + CELL/2, CELL*0.9, dir);
+        } else {
+          // جسم أخضر
+          ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--snake') || '#2ea44f';
+          ctx.fillRect(px+2, py+2, CELL-4, CELL-4);
+        }
+      }
+    }
+
+    // دالة لرسم رأس أسد بسيط داخل خانة الشبكة
+    function drawLionHead(ctx, cx, cy, size, dir){
+      ctx.save();
+      ctx.translate(cx, cy);
+      // تدوير حسب الاتجاه
+      const angle = dir.x===1? 0 : dir.x===-1? Math.PI : dir.y===1? Math.PI/2 : -Math.PI/2;
+      ctx.rotate(angle);
+
+      const r = size/2;
+      // مخدة للوجه
+      // عرف الأسد (الشقرة)
+      const maneR = r*1.15;
+      // رسم عرف الأسد (مُضلعات بسيطة)
+      ctx.beginPath();
+      for(let i=0;i<16;i++){
+        const a = (i/16)*Math.PI*2;
+        const rr = maneR - (i%2? r*0.18 : r*0.06);
+        const x = Math.cos(a)*rr;
+        const y = Math.sin(a)*rr;
+        if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#d97706'; // برتقالي للعرف
+      ctx.fill();
+
+      // وجه داخلي
+      ctx.beginPath();
+      ctx.arc(0,0,r*0.7,0,Math.PI*2);
+      ctx.fillStyle = '#fbd38d'; // لون الوجه
+      ctx.fill();
+
+      // عيون
+      ctx.fillStyle = '#2b2b2b';
+      ctx.beginPath(); ctx.ellipse(-r*0.25,-r*0.1,r*0.12,r*0.16,0,0,Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(r*0.05,-r*0.1,r*0.12,r*0.16,0,0,Math.PI*2); ctx.fill();
+
+      // انف
+      ctx.beginPath();
+      ctx.moveTo(-r*0.03, r*0.05);
+      ctx.quadraticCurveTo(0, r*0.22, r*0.12, r*0.05);
+      ctx.quadraticCurveTo(0, r*0.33, -r*0.03, r*0.05);
+      ctx.fillStyle = '#8b5e34';
+      ctx.fill();
+
+      // فم
+      ctx.strokeStyle = '#6b3f24'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-r*0.03, r*0.18); ctx.quadraticCurveTo(0,r*0.28, r*0.15, r*0.28); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r*0.03, r*0.18); ctx.quadraticCurveTo(0,r*0.28, -r*0.25, r*0.28); ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // إدخال لوحة المفاتيح
+    window.addEventListener('keydown', e=>{
+      const key = e.key.toLowerCase();
+      if(key === 'arrowup' || key === 'w') { nextDir = {x:0,y:-1}; e.preventDefault(); }
+      if(key === 'arrowdown' || key === 's') { nextDir = {x:0,y:1}; e.preventDefault(); }
+      if(key === 'arrowleft' || key === 'a') { nextDir = {x:-1,y:0}; e.preventDefault(); }
+      if(key === 'arrowright' || key === 'd') { nextDir = {x:1,y:0}; e.preventDefault(); }
+      if(key === 'r') init();
+      if(key === ' '){ // مسافة لتوقيف/تشغيل
+        if(running){ clearInterval(gameInterval); running=false; } else { gameInterval = setInterval(tick, speed); running=true; }
+      }
+      updateHUD();
+    });
+
+    // أزرار UI
+    btnRestart.addEventListener('click', init);
+    btnPause.addEventListener('click', ()=>{
+      if(running){ clearInterval(gameInterval); running=false; btnPause.textContent='تشغيل'; } else { gameInterval = setInterval(tick, speed); running=true; btnPause.textContent='إيقاف'; }
+    });
+
+    // أزرار اللمس
+    document.querySelectorAll('.pad button').forEach(b=>{
+      b.addEventListener('click',()=>{
+        const d = b.getAttribute('data-dir');
+        if(d==='up') nextDir={x:0,y:-1};
+        if(d==='down') nextDir={x:0,y:1};
+        if(d==='left') nextDir={x:-1,y:0};
+        if(d==='right') nextDir={x:1,y:0};
+      });
+    });
+
+    // بدء اللعبة
+    init();
+
+    // إعادة ضبط عند تغيير حجم الصفحة (اختياري - يحافظ على الحجم الثابت لكن يعيد الرسم)
+    window.addEventListener('resize', ()=> draw());
+  </script></body>
+</html>
